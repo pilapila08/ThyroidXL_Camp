@@ -1,0 +1,19 @@
+# ---- 核心 ----
+torch>=2.0
+torchvision>=0.15
+monai>=1.3
+numpy
+scipy
+scikit-learn>=1.1        # StratifiedGroupKFold 需要 >=1.0
+pandas
+Pillow
+
+# ---- 工具 ----
+matplotlib
+tqdm
+openpyxl                 # 读 xlsx 元数据表
+
+# ---- 可选 ----
+# SimpleITK              # 读 nii/dcm/mha 等医学格式时才需要
+# grad-cam               # 可解释性可视化（加分项）
+# tensorboard            # 训练曲线可视化
