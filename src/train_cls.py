@@ -165,7 +165,7 @@ def predict_probs(model, loader, device, tta=False):
     P, Y = [], []
     for x, y in loader:
         x = x.to(device, non_blocking=True)
-        with torch.cuda.amp.autocast(enabled=(device == "cuda")):
+        with torch.amp.autocast("cuda", enabled=(device == "cuda")):
             logit = model(x)
             if tta:
                 logit = (logit + model(torch.flip(x, [-1]))) / 2
@@ -200,7 +200,7 @@ def train_fold(tr_df, va_df, args, class_to_idx, device, fold, ckpt_dir):
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr,
                             weight_decay=args.weight_decay)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
-    scaler = torch.cuda.amp.GradScaler(enabled=(device == "cuda"))
+    scaler = torch.amp.GradScaler("cuda", enabled=(device == "cuda"))
 
     best_f1, best_ep, bad = -1.0, 0, 0
     best_path = os.path.join(ckpt_dir, f"fold{fold}_best.pt")
@@ -212,7 +212,7 @@ def train_fold(tr_df, va_df, args, class_to_idx, device, fold, ckpt_dir):
         for x, y in tr_dl:
             x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
             opt.zero_grad(set_to_none=True)
-            with torch.cuda.amp.autocast(enabled=(device == "cuda")):
+            with torch.amp.autocast("cuda", enabled=(device == "cuda")):
                 loss = loss_fn(model(x), y)
             scaler.scale(loss).backward()
             scaler.step(opt); scaler.update()
@@ -235,7 +235,7 @@ def train_fold(tr_df, va_df, args, class_to_idx, device, fold, ckpt_dir):
                 break
 
     # 用最佳权重 + TTA 出该折的最终验证预测（用于 OOF 汇总）
-    model.load_state_dict(torch.load(best_path, map_location=device))
+    model.load_state_dict(torch.load(best_path, map_location=device, weights_only=True))
     probs, yt = predict_probs(model, va_dl, device, tta=args.tta)
     m = cls_metrics(yt, probs.argmax(1))
     print(f"  fold{fold} 最佳 macroF1={best_f1:.4f} @ep{best_ep} | "
@@ -297,7 +297,7 @@ def main():
         acc_probs, yt = None, None
         for ck in args.eval_ckpt.split(","):
             model = build_model(args.arch, args.num_classes, False, device)
-            model.load_state_dict(torch.load(ck.strip(), map_location=device))
+            model.load_state_dict(torch.load(ck.strip(), map_location=device, weights_only=True))
             p, yt = predict_probs(model, dl, device, tta=args.tta)
             acc_probs = p if acc_probs is None else acc_probs + p
         yp = (acc_probs / len(args.eval_ckpt.split(","))).argmax(1)
@@ -322,8 +322,9 @@ def main():
     assert len(classes) == args.num_classes, \
         f"实际类别 {classes}（{len(classes)}类）与 --num_classes {args.num_classes} 不符"
     c2i = {c: i for i, c in enumerate(classes)}
-    json.dump(classes, open(os.path.join(ckpt_dir, "classes.json"), "w",
-                            encoding="utf-8"), ensure_ascii=False)
+    classes_path = os.path.join(ckpt_dir, "classes.json")
+    with open(classes_path, "w", encoding="utf-8") as f:
+        json.dump(classes, f, ensure_ascii=False)
 
     y_all = np.array([c2i[v] for v in df[args.task_col]])
     g_all = df[args.patient_col].values

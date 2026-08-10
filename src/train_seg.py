@@ -212,7 +212,7 @@ def main():
         dl = DataLoader(ds, batch_size=args.batch_size,
                         num_workers=args.num_workers)
         model = build_model(args.arch, device)
-        model.load_state_dict(torch.load(args.eval_ckpt, map_location=device))
+        model.load_state_dict(torch.load(args.eval_ckpt, map_location=device, weights_only=True))
         m = evaluate(model, dl, device, args.arch, args.thresh, args.tta)
         print(f"\n=== 官方测试集结果 (thresh={args.thresh}, tta={args.tta}) ===")
         print(f"  Dice = {m['dice']:.4f}")
@@ -244,7 +244,7 @@ def main():
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr,
                             weight_decay=args.weight_decay)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
-    scaler = torch.cuda.amp.GradScaler(enabled=(device == "cuda"))
+    scaler = torch.amp.GradScaler("cuda", enabled=(device == "cuda"))
 
     log_path = os.path.join(args.ckpt_dir, "train_log.csv")
     with open(log_path, "w", newline="", encoding="utf-8") as f:
@@ -260,7 +260,7 @@ def main():
             x = batch["image"].to(device, non_blocking=True)
             y = batch["mask"].to(device, non_blocking=True)
             opt.zero_grad(set_to_none=True)
-            with torch.cuda.amp.autocast(enabled=(device == "cuda")):
+            with torch.amp.autocast("cuda", enabled=(device == "cuda")):
                 loss = loss_fn(forward_logits(model, x, args.arch), y)
             scaler.scale(loss).backward()
             scaler.unscale_(opt)
@@ -295,7 +295,7 @@ def main():
     print(f"\n[done] 最佳 dice={best_dice:.4f} @ epoch {best_ep}")
 
     # 用最佳权重搜阈值 + TTA，报告最终验证分数
-    model.load_state_dict(torch.load(os.path.join(args.ckpt_dir, "best.pt")))
+    model.load_state_dict(torch.load(os.path.join(args.ckpt_dir, "best.pt"), weights_only=True))
     print("\n[阈值搜索]")
     bt, bd = search_threshold(model, va_dl, device, args.arch)
     print(f"  最佳阈值={bt} dice={bd:.4f}（正式评测时用 --thresh {bt}）")
