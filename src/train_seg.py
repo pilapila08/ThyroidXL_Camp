@@ -1,19 +1,22 @@
 """
-任务 A：甲状腺结节分割 (MONAI) —— 可直接跑的训练脚本
+任务 A：甲状腺结节分割 —— 可直接跑的训练脚本
 =========================================================
-相比第一版模板的关键修正与升级：
-  [修正1] 图像与 mask 使用【字典式变换】同步增强。
-          原版对 image 旋转/缩放但 mask 不动，会导致图-标注错位，模型必废。
-  [修正2] mask 用 nearest 插值 resize（bilinear 会产生 0.3/0.7 这类中间值）。
-  [升级 ] AMP 混合精度、CosineLR、早停、只存最佳权重、阈值搜索、
-          训练日志落 CSV、--limit 冒烟测试、--eval_ckpt 测试集评估。
+支持两套后端：
+  1) MONAI 原生（unet / segresnet / unetpp）—— 从头训练，单通道输入
+  2) segmentation-models-pytorch（smp_unet / smp_fpn / smp_deeplabv3p）
+     —— ImageNet 预训练 encoder，3 通道输入，小数据集效果显著更好
 
 用法：
   # 冒烟测试（20 张图跑 2 轮，验证 pipeline 通没通）
   python train_seg.py --limit 20 --epochs 2
 
-  # 正式训练
+  # MONAI 训练（从头，单通道）
   python train_seg.py --epochs 80 --arch unet --img_size 320 --batch_size 8
+
+  # SMP 预训练 encoder 训练（推荐）
+  python train_seg.py --epochs 80 --arch smp_unet --encoder resnet34 --img_size 320 --batch_size 8
+  python train_seg.py --epochs 80 --arch smp_fpn --encoder efficientnet-b3 --img_size 320 --batch_size 8
+  python train_seg.py --epochs 80 --arch smp_deeplabv3p --encoder convnext_tiny --img_size 320 --batch_size 8
 
   # 最终在官方测试集上评估（跑完即封板，禁止再调参）
   python train_seg.py --eval_ckpt checkpoints/seg/best.pt --test_csv data/test.csv
@@ -38,7 +41,14 @@ from monai.transforms import (
     Compose, LoadImaged, EnsureChannelFirstd, ScaleIntensityd, Resized,
     RandFlipd, RandRotated, RandZoomd, RandGaussianNoised,
     RandAdjustContrastd, RandGaussianSmoothd, Lambdad, EnsureTyped,
+    RepeatChanneld,
 )
+
+try:
+    import segmentation_models_pytorch as smp
+    SMP_AVAILABLE = True
+except ImportError:
+    SMP_AVAILABLE = False
 
 from metrics import seg_metrics, mean_of_dicts
 
@@ -57,7 +67,10 @@ def _binarize(x):
     return (x > 0.5).float()
 
 
-def build_transforms(img_size, train=True):
+SMP_ARCHS = {"smp_unet", "smp_fpn", "smp_deeplabv3p"}
+
+
+def build_transforms(img_size, train=True, use_smp=False):
     K = ["image", "mask"]
     common_head = [
         LoadImaged(keys=K, image_only=True),
@@ -65,6 +78,13 @@ def build_transforms(img_size, train=True):
         Lambdad(keys=K, func=_first_channel),
         ScaleIntensityd(keys=["image"]),                 # 归一到 [0,1]
         ScaleIntensityd(keys=["mask"]),
+    ]
+
+    # SMP 预训练 encoder 需要 3 通道 RGB 输入
+    if use_smp:
+        common_head.append(RepeatChanneld(keys=["image"], repeats=3))
+
+    common_head += [
         # 关键：image 用 bilinear，mask 用 nearest（保持严格 0/1）
         Resized(keys=["image"], spatial_size=(img_size, img_size), mode="bilinear"),
         Resized(keys=["mask"], spatial_size=(img_size, img_size), mode="nearest"),
@@ -100,7 +120,12 @@ def make_data_list(df, image_col="image", mask_col="mask"):
 
 # ============================================================ 模型
 
-def build_model(arch, device):
+def _is_smp(arch):
+    return arch in SMP_ARCHS
+
+
+def build_model(arch, device, encoder="resnet34", encoder_weights="imagenet"):
+    """构建分割模型。MONAI 系列从头训练；SMP 系列用 ImageNet 预训练 encoder。"""
     if arch == "unet":
         m = UNet(spatial_dims=2, in_channels=1, out_channels=1,
                  channels=(32, 64, 128, 256, 512), strides=(2, 2, 2, 2),
@@ -112,6 +137,22 @@ def build_model(arch, device):
     elif arch == "unetpp":
         m = BasicUNetPlusPlus(spatial_dims=2, in_channels=1, out_channels=1,
                               features=(32, 32, 64, 128, 256, 32))
+    elif _is_smp(arch):
+        if not SMP_AVAILABLE:
+            raise ImportError("需要安装 segmentation-models-pytorch: pip install segmentation-models-pytorch")
+        smp_map = {
+            "smp_unet": smp.Unet,
+            "smp_fpn": smp.FPN,
+            "smp_deeplabv3p": smp.DeepLabV3Plus,
+        }
+        m = smp_map[arch](
+            encoder_name=encoder,
+            encoder_weights=encoder_weights,   # "imagenet" 或 None
+            in_channels=3,                      # 3 通道 RGB
+            classes=1,                          # 二值分割
+            activation=None,                    # 返回 logits，不加 sigmoid
+        )
+        print(f"[model] SMP {arch} encoder={encoder} weights={encoder_weights}")
     else:
         raise ValueError(f"未知 arch: {arch}")
     return m.to(device)
@@ -180,7 +221,15 @@ def main():
     ap.add_argument("--image_col", default="image")
     ap.add_argument("--mask_col", default="mask")
     ap.add_argument("--arch", default="unet",
-                    choices=["unet", "segresnet", "unetpp"])
+                    choices=["unet", "segresnet", "unetpp",
+                             "smp_unet", "smp_fpn", "smp_deeplabv3p"])
+    ap.add_argument("--encoder", default="resnet34",
+                    help="SMP encoder 名称 (仅 SMP arch 有效)，"
+                         "如 resnet34, resnet50, efficientnet-b0, "
+                         "efficientnet-b3, convnext_tiny, convnext_small")
+    ap.add_argument("--encoder_weights", default="imagenet",
+                    choices=["imagenet", "none"],
+                    help="SMP encoder 预训练权重 (仅 SMP arch 有效)")
     ap.add_argument("--loss", default="dicece", choices=["dicece", "dicefocal"])
     ap.add_argument("--img_size", type=int, default=256)
     ap.add_argument("--batch_size", type=int, default=8)
@@ -200,7 +249,10 @@ def main():
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    print(f"[env] device={device} arch={args.arch} img_size={args.img_size}")
+    use_smp = _is_smp(args.arch)
+    weights = args.encoder_weights if args.encoder_weights != "none" else None
+    print(f"[env] device={device} arch={args.arch} img_size={args.img_size}"
+          + (f" encoder={args.encoder} weights={weights}" if use_smp else ""))
     os.makedirs(args.ckpt_dir, exist_ok=True)
 
     # ---------------- 纯评估模式（Day9 测试集封板用）----------------
@@ -208,10 +260,10 @@ def main():
         assert args.test_csv, "--eval_ckpt 需配合 --test_csv"
         df = pd.read_csv(args.test_csv)
         ds = MonaiDataset(make_data_list(df, args.image_col, args.mask_col),
-                          build_transforms(args.img_size, train=False))
+                          build_transforms(args.img_size, train=False, use_smp=use_smp))
         dl = DataLoader(ds, batch_size=args.batch_size,
                         num_workers=args.num_workers)
-        model = build_model(args.arch, device)
+        model = build_model(args.arch, device, args.encoder, weights)
         model.load_state_dict(torch.load(args.eval_ckpt, map_location=device, weights_only=True))
         m = evaluate(model, dl, device, args.arch, args.thresh, args.tta)
         print(f"\n=== 官方测试集结果 (thresh={args.thresh}, tta={args.tta}) ===")
@@ -228,9 +280,9 @@ def main():
         print(f"[smoke] 冒烟模式: train={len(tr_df)} val={len(va_df)}")
 
     tr_ds = MonaiDataset(make_data_list(tr_df, args.image_col, args.mask_col),
-                         build_transforms(args.img_size, train=True))
+                         build_transforms(args.img_size, train=True, use_smp=use_smp))
     va_ds = MonaiDataset(make_data_list(va_df, args.image_col, args.mask_col),
-                         build_transforms(args.img_size, train=False))
+                         build_transforms(args.img_size, train=False, use_smp=use_smp))
     tr_dl = DataLoader(tr_ds, batch_size=args.batch_size, shuffle=True,
                        num_workers=args.num_workers, pin_memory=True, drop_last=True)
     va_dl = DataLoader(va_ds, batch_size=args.batch_size,
@@ -238,7 +290,7 @@ def main():
     print(f"[data] train={len(tr_ds)} val={len(va_ds)}")
 
     # ---------------- 模型 / 损失 / 优化器 ----------------
-    model = build_model(args.arch, device)
+    model = build_model(args.arch, device, args.encoder, weights)
     loss_fn = (DiceCELoss(sigmoid=True) if args.loss == "dicece"
                else DiceFocalLoss(sigmoid=True, gamma=2.0))
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr,
