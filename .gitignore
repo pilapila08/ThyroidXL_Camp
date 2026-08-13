@@ -1,0 +1,12 @@
+# Model checkpoints (large files)
+*.pt
+*.pth
+*.ckpt
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Data files (optional, uncomment if needed)
+# *.csv
