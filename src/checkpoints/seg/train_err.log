@@ -1,0 +1,13 @@
+'[WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond' thrown while requesting HEAD https://huggingface.co/smp-hub/efficientnet-b3.imagenet/resolve/074c54a6c473e0d294690d49cedb6cf463e7127d/config.json
+Retrying in 1s [Retry 1/5].
+'[WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond' thrown while requesting HEAD https://huggingface.co/smp-hub/efficientnet-b3.imagenet/resolve/074c54a6c473e0d294690d49cedb6cf463e7127d/config.json
+Retrying in 2s [Retry 2/5].
+'[WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond' thrown while requesting HEAD https://huggingface.co/smp-hub/efficientnet-b3.imagenet/resolve/074c54a6c473e0d294690d49cedb6cf463e7127d/config.json
+Retrying in 4s [Retry 3/5].
+'[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1016)' thrown while requesting HEAD https://huggingface.co/smp-hub/efficientnet-b3.imagenet/resolve/074c54a6c473e0d294690d49cedb6cf463e7127d/config.json
+Retrying in 8s [Retry 4/5].
+'[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1016)' thrown while requesting HEAD https://huggingface.co/smp-hub/efficientnet-b3.imagenet/resolve/074c54a6c473e0d294690d49cedb6cf463e7127d/config.json
+Retrying in 8s [Retry 5/5].
+'[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1016)' thrown while requesting HEAD https://huggingface.co/smp-hub/efficientnet-b3.imagenet/resolve/074c54a6c473e0d294690d49cedb6cf463e7127d/config.json
+C:\Users\250030320\miniconda3\envs\thyroid\Lib\site-packages\segmentation_models_pytorch\encoders\__init__.py:136: UserWarning: Error loading efficientnet-b3 `imagenet` weights from Hugging Face Hub, trying loading from original url...
+  warnings.warn(message, UserWarning)

@@ -41,6 +41,24 @@ from sklearn.metrics import f1_score, confusion_matrix, classification_report
 from metrics import cls_metrics, mean_of_dicts
 
 
+# ============================================================ Mixup
+
+class Mixup:
+    """Mixup 正则化：随机混合两张图的像素和标签，提升泛化能力。
+    论文：Zhang et al. "mixup: Beyond Empirical Risk Minimization" ICLR 2018
+    在不平衡数据上特别有效，防止模型过拟合多数类。
+    """
+    def __init__(self, alpha=0.3):
+        self.dist = torch.distributions.Beta(alpha, alpha)
+
+    def __call__(self, x, y, num_classes):
+        lam = self.dist.sample().item()
+        idx = torch.randperm(x.size(0), device=x.device)
+        mixed_x = lam * x + (1 - lam) * x[idx]
+        # 返回混合后的输入和两个 (label, weight) 对
+        return mixed_x, y, y[idx], lam
+
+
 IMAGENET_MEAN = [0.485, 0.456, 0.406]
 IMAGENET_STD = [0.229, 0.224, 0.225]
 
@@ -72,11 +90,13 @@ def build_tf(img_size, train):
             transforms.RandomResizedCrop(img_size, scale=(0.75, 1.0),
                                          ratio=(0.85, 1.18)),
             transforms.RandomHorizontalFlip(0.5),
-            transforms.RandomRotation(15),
-            transforms.ColorJitter(brightness=0.25, contrast=0.25),
+            transforms.RandomVerticalFlip(0.3),       # 超声无自然方向
+            transforms.RandomRotation(20),              # 加大旋转范围
+            transforms.ColorJitter(brightness=0.3, contrast=0.3, saturation=0.1),
+            transforms.GaussianBlur(kernel_size=3, sigma=(0.1, 1.0)),  # 模拟不同清晰度
             transforms.ToTensor(),
             transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD),
-            transforms.RandomErasing(p=0.25, scale=(0.02, 0.12)),
+            transforms.RandomErasing(p=0.3, scale=(0.02, 0.15)),  # 加大擦除概率
         ])
     return transforms.Compose([
         transforms.ToPILImage(),
@@ -196,11 +216,17 @@ def train_fold(tr_df, va_df, args, class_to_idx, device, fold, ckpt_dir):
 
     model = build_model(args.arch, nc, args.pretrained, device)
     w = class_weights_from(tr_labels, nc, device) if args.class_weight else None
-    loss_fn = nn.CrossEntropyLoss(weight=w, label_smoothing=args.label_smoothing)
+    loss_fn = nn.CrossEntropyLoss(weight=w, label_smoothing=args.label_smoothing,
+                                  reduction="none")  # reduction=none 用于 Mixup
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr,
                             weight_decay=args.weight_decay)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
     scaler = torch.amp.GradScaler("cuda", enabled=(device == "cuda"))
+
+    # Mixup 初始化
+    mixup = Mixup(alpha=args.mixup_alpha) if args.mixup_alpha > 0 else None
+    if mixup:
+        print(f"  [Mixup] alpha={args.mixup_alpha}")
 
     best_f1, best_ep, bad = -1.0, 0, 0
     best_path = os.path.join(ckpt_dir, f"fold{fold}_best.pt")
@@ -213,8 +239,16 @@ def train_fold(tr_df, va_df, args, class_to_idx, device, fold, ckpt_dir):
             x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
             opt.zero_grad(set_to_none=True)
             with torch.amp.autocast("cuda", enabled=(device == "cuda")):
-                loss = loss_fn(model(x), y)
+                if mixup:
+                    mixed_x, y_a, y_b, lam = mixup(x, y, nc)
+                    out = model(mixed_x)
+                    loss = lam * loss_fn(out, y_a) + (1 - lam) * loss_fn(out, y_b)
+                    loss = loss.mean()
+                else:
+                    loss = loss_fn(model(x), y).mean()
             scaler.scale(loss).backward()
+            scaler.unscale_(opt)
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 3.0)  # 梯度裁剪
             scaler.step(opt); scaler.update()
             tot += loss.item(); nb += 1
         sched.step()
@@ -264,7 +298,7 @@ def main():
     ap.add_argument("--weight_decay", type=float, default=1e-4)
     ap.add_argument("--label_smoothing", type=float, default=0.05)
     ap.add_argument("--n_folds", type=int, default=5)
-    ap.add_argument("--patience", type=int, default=8)
+    ap.add_argument("--patience", type=int, default=12)
     ap.add_argument("--num_workers", type=int, default=4)
     ap.add_argument("--pretrained", type=int, default=1)
     ap.add_argument("--class_weight", type=int, default=1)
@@ -274,6 +308,8 @@ def main():
     ap.add_argument("--eval_ckpt", default=None, help="逗号分隔的权重，多折集成")
     ap.add_argument("--ckpt_root", default="checkpoints/cls")
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--mixup_alpha", type=float, default=0.3,
+                    help="Mixup Beta 分布参数，0=关闭，>0 启用正则化")
     args = ap.parse_args()
 
     torch.manual_seed(args.seed); np.random.seed(args.seed)
