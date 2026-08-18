@@ -1,0 +1,198 @@
+[env] device=cuda task=ptc K=2 arch=efficientnet_b7
+[external] +1426 条外部数据 (来自 data/ptc_external.csv), external_weight=0.3
+[data] n=3078 (主数据 1652 + 外部 1426) 类别=['non_ptc_pathology', 'ptc'] 分布=[1642, 1436]
+
+--- fold 0 | train=2743 (含外部 1426) val=335 ---
+  [Mixup] alpha=0.3
+  fold0 ep001 | loss 0.5990 | macroF1 0.6406 | 33s
+  fold0 ep002 | loss 0.4241 | macroF1 0.6892 | 30s
+  fold0 ep003 | loss 0.4176 | macroF1 0.7011 | 30s
+  fold0 ep004 | loss 0.4184 | macroF1 0.6507 | 31s
+  fold0 ep005 | loss 0.4068 | macroF1 0.6302 | 30s
+  fold0 ep006 | loss 0.3824 | macroF1 0.7533 | 31s
+  fold0 ep007 | loss 0.3859 | macroF1 0.6888 | 30s
+  fold0 ep008 | loss 0.3674 | macroF1 0.6600 | 30s
+  fold0 ep009 | loss 0.3413 | macroF1 0.6586 | 30s
+  fold0 ep010 | loss 0.3416 | macroF1 0.7199 | 30s
+  fold0 ep011 | loss 0.3379 | macroF1 0.7432 | 30s
+  fold0 ep012 | loss 0.3416 | macroF1 0.7072 | 30s
+  fold0 ep013 | loss 0.3177 | macroF1 0.7199 | 30s
+  fold0 ep014 | loss 0.3268 | macroF1 0.7678 | 30s
+  fold0 ep015 | loss 0.3224 | macroF1 0.6770 | 30s
+  fold0 ep016 | loss 0.3305 | macroF1 0.7266 | 30s
+  fold0 ep017 | loss 0.3025 | macroF1 0.7373 | 30s
+  fold0 ep018 | loss 0.2868 | macroF1 0.7625 | 30s
+  fold0 ep019 | loss 0.2794 | macroF1 0.6199 | 30s
+  fold0 ep020 | loss 0.2608 | macroF1 0.6766 | 30s
+  fold0 ep021 | loss 0.2714 | macroF1 0.6434 | 30s
+  fold0 ep022 | loss 0.2837 | macroF1 0.7388 | 30s
+  fold0 ep023 | loss 0.2494 | macroF1 0.7510 | 30s
+  fold0 ep024 | loss 0.2648 | macroF1 0.7345 | 30s
+  fold0 ep025 | loss 0.2857 | macroF1 0.7199 | 30s
+  fold0 ep026 | loss 0.2681 | macroF1 0.7310 | 30s
+  fold0 [early stop] @ep26
+  fold0 最佳 macroF1=0.7678 @ep14 | TTA后 {'macro_f1': 0.7678447678447679, 'balanced_accuracy': 0.7158534927969558, 'accuracy': 0.9044776119402985}
+
+--- fold 1 | train=2770 (含外部 1426) val=308 ---
+  [Mixup] alpha=0.3
+/home/dkd/anaconda3/envs/thyroid/lib/python3.10/site-packages/torch/optim/lr_scheduler.py:224: UserWarning: Detected call of `lr_scheduler.step()` before `optimizer.step()`. In PyTorch 1.1.0 and later, you should call them in the opposite order: `optimizer.step()` before `lr_scheduler.step()`.  Failure to do this will result in PyTorch skipping the first value of the learning rate schedule. See more details at https://pytorch.org/docs/stable/optim.html#how-to-adjust-learning-rate
+  warnings.warn(
+  fold1 ep001 | loss 0.5905 | macroF1 0.5907 | 31s
+  fold1 ep002 | loss 0.4479 | macroF1 0.7613 | 31s
+  fold1 ep003 | loss 0.4386 | macroF1 0.7669 | 31s
+  fold1 ep004 | loss 0.4258 | macroF1 0.5375 | 31s
+  fold1 ep005 | loss 0.4090 | macroF1 0.8270 | 31s
+  fold1 ep006 | loss 0.3922 | macroF1 0.8057 | 31s
+  fold1 ep007 | loss 0.3789 | macroF1 0.8328 | 31s
+  fold1 ep008 | loss 0.3538 | macroF1 0.8032 | 31s
+  fold1 ep009 | loss 0.3789 | macroF1 0.8169 | 31s
+  fold1 ep010 | loss 0.3435 | macroF1 0.7504 | 31s
+  fold1 ep011 | loss 0.3324 | macroF1 0.5535 | 31s
+  fold1 ep012 | loss 0.3203 | macroF1 0.8270 | 31s
+  fold1 ep013 | loss 0.3348 | macroF1 0.7432 | 31s
+  fold1 ep014 | loss 0.3243 | macroF1 0.8194 | 31s
+  fold1 ep015 | loss 0.3199 | macroF1 0.8049 | 31s
+  fold1 ep016 | loss 0.3022 | macroF1 0.8473 | 31s
+  fold1 ep017 | loss 0.2919 | macroF1 0.8132 | 31s
+  fold1 ep018 | loss 0.2893 | macroF1 0.7567 | 32s
+  fold1 ep019 | loss 0.2906 | macroF1 0.8199 | 31s
+  fold1 ep020 | loss 0.2928 | macroF1 0.8368 | 31s
+  fold1 ep021 | loss 0.2633 | macroF1 0.8049 | 31s
+  fold1 ep022 | loss 0.2883 | macroF1 0.7842 | 31s
+  fold1 ep023 | loss 0.2680 | macroF1 0.8213 | 31s
+  fold1 ep024 | loss 0.2772 | macroF1 0.8349 | 31s
+  fold1 ep025 | loss 0.2673 | macroF1 0.8070 | 31s
+  fold1 ep026 | loss 0.2683 | macroF1 0.8385 | 31s
+  fold1 ep027 | loss 0.2610 | macroF1 0.8442 | 31s
+  fold1 ep028 | loss 0.2757 | macroF1 0.8293 | 31s
+  fold1 [early stop] @ep28
+  fold1 最佳 macroF1=0.8473 @ep16 | TTA后 {'macro_f1': 0.8497086598352421, 'balanced_accuracy': 0.7875, 'accuracy': 0.9448051948051948}
+
+--- fold 2 | train=2745 (含外部 1426) val=333 ---
+  [Mixup] alpha=0.3
+/home/dkd/anaconda3/envs/thyroid/lib/python3.10/site-packages/torch/optim/lr_scheduler.py:224: UserWarning: Detected call of `lr_scheduler.step()` before `optimizer.step()`. In PyTorch 1.1.0 and later, you should call them in the opposite order: `optimizer.step()` before `lr_scheduler.step()`.  Failure to do this will result in PyTorch skipping the first value of the learning rate schedule. See more details at https://pytorch.org/docs/stable/optim.html#how-to-adjust-learning-rate
+  warnings.warn(
+  fold2 ep001 | loss 0.5928 | macroF1 0.5172 | 31s
+  fold2 ep002 | loss 0.4461 | macroF1 0.4739 | 31s
+  fold2 ep003 | loss 0.4260 | macroF1 0.5302 | 30s
+  fold2 ep004 | loss 0.3881 | macroF1 0.6306 | 30s
+  fold2 ep005 | loss 0.3923 | macroF1 0.6932 | 30s
+  fold2 ep006 | loss 0.4053 | macroF1 0.6496 | 30s
+  fold2 ep007 | loss 0.3951 | macroF1 0.6068 | 30s
+  fold2 ep008 | loss 0.3749 | macroF1 0.6871 | 29s
+  fold2 ep009 | loss 0.3629 | macroF1 0.6709 | 30s
+  fold2 ep010 | loss 0.3541 | macroF1 0.7126 | 30s
+  fold2 ep011 | loss 0.3324 | macroF1 0.6632 | 30s
+  fold2 ep012 | loss 0.3356 | macroF1 0.6128 | 30s
+  fold2 ep013 | loss 0.3189 | macroF1 0.7076 | 30s
+  fold2 ep014 | loss 0.3142 | macroF1 0.6642 | 29s
+  fold2 ep015 | loss 0.3173 | macroF1 0.7076 | 29s
+  fold2 ep016 | loss 0.3227 | macroF1 0.7582 | 25s
+  fold2 ep017 | loss 0.2955 | macroF1 0.7438 | 26s
+  fold2 ep018 | loss 0.2983 | macroF1 0.7346 | 28s
+  fold2 ep019 | loss 0.2715 | macroF1 0.7436 | 30s
+  fold2 ep020 | loss 0.3004 | macroF1 0.7356 | 29s
+  fold2 ep021 | loss 0.2912 | macroF1 0.7477 | 29s
+  fold2 ep022 | loss 0.2620 | macroF1 0.6973 | 30s
+  fold2 ep023 | loss 0.2618 | macroF1 0.7497 | 29s
+  fold2 ep024 | loss 0.2681 | macroF1 0.7436 | 29s
+  fold2 ep025 | loss 0.2874 | macroF1 0.7582 | 29s
+  fold2 ep026 | loss 0.2562 | macroF1 0.7602 | 30s
+  fold2 ep027 | loss 0.2625 | macroF1 0.7489 | 30s
+  fold2 ep028 | loss 0.2801 | macroF1 0.7545 | 29s
+  fold2 ep029 | loss 0.2733 | macroF1 0.7545 | 29s
+  fold2 ep030 | loss 0.2637 | macroF1 0.7545 | 29s
+  fold2 最佳 macroF1=0.7602 @ep26 | TTA后 {'macro_f1': 0.7984749455337691, 'balanced_accuracy': 0.750909090909091, 'accuracy': 0.93993993993994}
+
+--- fold 3 | train=2739 (含外部 1426) val=339 ---
+  [Mixup] alpha=0.3
+/home/dkd/anaconda3/envs/thyroid/lib/python3.10/site-packages/torch/optim/lr_scheduler.py:224: UserWarning: Detected call of `lr_scheduler.step()` before `optimizer.step()`. In PyTorch 1.1.0 and later, you should call them in the opposite order: `optimizer.step()` before `lr_scheduler.step()`.  Failure to do this will result in PyTorch skipping the first value of the learning rate schedule. See more details at https://pytorch.org/docs/stable/optim.html#how-to-adjust-learning-rate
+  warnings.warn(
+  fold3 ep001 | loss 0.5951 | macroF1 0.5468 | 29s
+  fold3 ep002 | loss 0.4409 | macroF1 0.5350 | 29s
+  fold3 ep003 | loss 0.4240 | macroF1 0.6966 | 30s
+  fold3 ep004 | loss 0.4083 | macroF1 0.5406 | 30s
+  fold3 ep005 | loss 0.4081 | macroF1 0.5017 | 30s
+  fold3 ep006 | loss 0.3818 | macroF1 0.7087 | 30s
+  fold3 ep007 | loss 0.3715 | macroF1 0.7429 | 29s
+  fold3 ep008 | loss 0.3796 | macroF1 0.5475 | 29s
+  fold3 ep009 | loss 0.3463 | macroF1 0.7087 | 29s
+  fold3 ep010 | loss 0.3659 | macroF1 0.7196 | 30s
+  fold3 ep011 | loss 0.3405 | macroF1 0.6001 | 29s
+  fold3 ep012 | loss 0.3376 | macroF1 0.5611 | 30s
+  fold3 ep013 | loss 0.3157 | macroF1 0.6511 | 29s
+  fold3 ep014 | loss 0.3024 | macroF1 0.6814 | 30s
+  fold3 ep015 | loss 0.3040 | macroF1 0.6274 | 29s
+  fold3 ep016 | loss 0.2908 | macroF1 0.5888 | 29s
+  fold3 ep017 | loss 0.2836 | macroF1 0.6271 | 30s
+  fold3 ep018 | loss 0.3110 | macroF1 0.6241 | 29s
+  fold3 ep019 | loss 0.2906 | macroF1 0.7266 | 30s
+  fold3 [early stop] @ep19
+  fold3 最佳 macroF1=0.7429 @ep7 | TTA后 {'macro_f1': 0.7602922690131992, 'balanced_accuracy': 0.7344123856439128, 'accuracy': 0.8938053097345132}
+
+--- fold 4 | train=2741 (含外部 1426) val=337 ---
+  [Mixup] alpha=0.3
+/home/dkd/anaconda3/envs/thyroid/lib/python3.10/site-packages/torch/optim/lr_scheduler.py:224: UserWarning: Detected call of `lr_scheduler.step()` before `optimizer.step()`. In PyTorch 1.1.0 and later, you should call them in the opposite order: `optimizer.step()` before `lr_scheduler.step()`.  Failure to do this will result in PyTorch skipping the first value of the learning rate schedule. See more details at https://pytorch.org/docs/stable/optim.html#how-to-adjust-learning-rate
+  warnings.warn(
+  fold4 ep001 | loss 0.6076 | macroF1 0.5360 | 29s
+  fold4 ep002 | loss 0.4364 | macroF1 0.4894 | 29s
+  fold4 ep003 | loss 0.4182 | macroF1 0.7778 | 29s
+  fold4 ep004 | loss 0.4281 | macroF1 0.5896 | 30s
+  fold4 ep005 | loss 0.4165 | macroF1 0.7079 | 30s
+  fold4 ep006 | loss 0.3865 | macroF1 0.6884 | 29s
+  fold4 ep007 | loss 0.3741 | macroF1 0.7567 | 30s
+  fold4 ep008 | loss 0.3666 | macroF1 0.7145 | 29s
+  fold4 ep009 | loss 0.3544 | macroF1 0.7307 | 30s
+  fold4 ep010 | loss 0.3518 | macroF1 0.7439 | 29s
+  fold4 ep011 | loss 0.3583 | macroF1 0.7622 | 30s
+  fold4 ep012 | loss 0.3533 | macroF1 0.7567 | 30s
+  fold4 ep013 | loss 0.3241 | macroF1 0.8032 | 30s
+  fold4 ep014 | loss 0.3348 | macroF1 0.7727 | 30s
+  fold4 ep015 | loss 0.3082 | macroF1 0.7710 | 30s
+  fold4 ep016 | loss 0.3253 | macroF1 0.7868 | 30s
+  fold4 ep017 | loss 0.3152 | macroF1 0.7928 | 30s
+  fold4 ep018 | loss 0.3009 | macroF1 0.7567 | 30s
+  fold4 ep019 | loss 0.3144 | macroF1 0.7509 | 30s
+  fold4 ep020 | loss 0.2972 | macroF1 0.8037 | 30s
+  fold4 ep021 | loss 0.2772 | macroF1 0.7984 | 30s
+  fold4 ep022 | loss 0.2700 | macroF1 0.8042 | 30s
+  fold4 ep023 | loss 0.2802 | macroF1 0.8101 | 30s
+  fold4 ep024 | loss 0.2746 | macroF1 0.8080 | 30s
+  fold4 ep025 | loss 0.2855 | macroF1 0.7984 | 31s
+  fold4 ep026 | loss 0.2731 | macroF1 0.7874 | 30s
+  fold4 ep027 | loss 0.2857 | macroF1 0.7874 | 30s
+  fold4 ep028 | loss 0.2945 | macroF1 0.8032 | 30s
+  fold4 ep029 | loss 0.2853 | macroF1 0.8087 | 29s
+  fold4 ep030 | loss 0.2675 | macroF1 0.8087 | 30s
+  fold4 最佳 macroF1=0.8101 @ep23 | TTA后 {'macro_f1': 0.8212201591511936, 'balanced_accuracy': 0.7602098466505247, 'accuracy': 0.9376854599406528}
+
+============================================================
+=== 5 折 CV 均值 ===
+{
+  "macro_f1": 0.7995081602756345,
+  "balanced_accuracy": 0.7497769632000969,
+  "accuracy": 0.9241427032721198
+}
+
+=== OOF 整体（更可信的单一数字）===
+{
+  "macro_f1": 0.796620900702318,
+  "balanced_accuracy": 0.747665841328794,
+  "accuracy": 0.923728813559322
+}
+
+逐类报告:
+                   precision    recall  f1-score   support
+
+non_ptc_pathology     0.8462    0.5093    0.6358       216
+              ptc     0.9304    0.9861    0.9574      1436
+
+         accuracy                         0.9237      1652
+        macro avg     0.8883    0.7477    0.7966      1652
+     weighted avg     0.9193    0.9237    0.9154      1652
+
+混淆矩阵 (行=真值, 列=预测):
+[[ 110  106]
+ [  20 1416]]
+
+[saved] checkpoints/cls_b7_ext/ptc/oof_predictions.csv  (拿去做错例分析)

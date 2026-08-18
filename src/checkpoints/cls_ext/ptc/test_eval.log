@@ -1,0 +1,22 @@
+[env] device=cuda task=ptc K=2 arch=resnet50
+
+=== 官方测试集结果 [ptc] ===
+{
+  "macro_f1": 0.9037629037629038,
+  "balanced_accuracy": 0.8855884089567152,
+  "accuracy": 0.9757785467128027
+}
+
+逐类报告:
+                   precision    recall  f1-score   support
+
+non_ptc_pathology     0.8649    0.7805    0.8205        41
+              ptc     0.9834    0.9907    0.9870       537
+
+         accuracy                         0.9758       578
+        macro avg     0.9241    0.8856    0.9038       578
+     weighted avg     0.9750    0.9758    0.9752       578
+
+混淆矩阵 (行=真值, 列=预测):
+[[ 32   9]
+ [  5 532]]
