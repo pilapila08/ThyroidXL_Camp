@@ -1,0 +1,22 @@
+[env] device=cuda task=ptc K=2 arch=efficientnet_b7
+
+=== 官方测试集结果 [ptc] ===
+{
+  "macro_f1": 0.8618126494240382,
+  "balanced_accuracy": 0.8781396193850206,
+  "accuracy": 0.9619377162629758
+}
+
+逐类报告:
+                   precision    recall  f1-score   support
+
+non_ptc_pathology     0.7111    0.7805    0.7442        41
+              ptc     0.9831    0.9758    0.9794       537
+
+         accuracy                         0.9619       578
+        macro avg     0.8471    0.8781    0.8618       578
+     weighted avg     0.9638    0.9619    0.9628       578
+
+混淆矩阵 (行=真值, 列=预测):
+[[ 32   9]
+ [ 13 524]]

@@ -127,7 +127,7 @@ class ClsDataset(Dataset):
         img = read_image(row[self.image_col])
         x = self.tf(img)
         y = self.c2i[row[self.task_col]]
-        return x, y, self.is_ext[i]
+        return x, y, bool(self.is_ext[i])
 
 
 # ============================================================ 模型
@@ -418,8 +418,8 @@ def main():
                     help="学习率线性预热轮数（默认 5）")
     ap.add_argument("--mixup_alpha", type=float, default=0.3,
                     help="Mixup Beta 分布参数，0=关闭，>0 启用正则化")
-    ap.add_argument("--seg_weight", default=r"C:\Users\250030320\OneDrive - GE HealthCare\Desktop\ThyroidXL\ThyroidXL_Camp\best.pt",
-                    help="分割模型 checkpoint 路径，提取 encoder 权重初始化分类模型")
+    ap.add_argument("--seg_weight", default="",
+                    help="分割模型 checkpoint 路径，提取 encoder 权重初始化分类模型（空=跳过）")
     ap.add_argument("--external_csv", default=None,
                     help="外部数据 CSV（如 data/ptc_external.csv），仅用于该 task_col 有标签的行")
     ap.add_argument("--external_weight", type=float, default=0.5,
@@ -506,27 +506,30 @@ def main():
           f"类别={classes} 分布={np.bincount(y_all).tolist()}")
 
     # StratifiedGroupKFold：同时保证「同患者不跨折」+「每折类别分布一致」
+    # 只在主数据上划折；外部数据全部加入每折训练集，不参与验证/早停
     try:
         splitter = StratifiedGroupKFold(n_splits=args.n_folds, shuffle=True,
                                         random_state=args.seed)
-        folds = list(splitter.split(df, y_all, groups=g_all))
+        folds = list(splitter.split(df.iloc[:n_main], y_all[:n_main],
+                                    groups=g_all[:n_main]))
     except Exception as e:
         from sklearn.model_selection import GroupKFold
         print(f"[warn] StratifiedGroupKFold 不可用({e})，退回 GroupKFold")
-        folds = list(GroupKFold(n_splits=args.n_folds).split(df, y_all, groups=g_all))
+        folds = list(GroupKFold(n_splits=args.n_folds).split(df.iloc[:n_main],
+                                                             y_all[:n_main],
+                                                             groups=g_all[:n_main]))
 
+    ext_i = np.arange(n_main, len(df))
     fold_ms = []
     oof_pred = np.zeros(n_main, dtype=int)
     oof_true = y_all[:n_main].copy()
     for k, (tr_i, va_i) in enumerate(folds):
-        print(f"\n--- fold {k} | train={len(tr_i)} val={len(va_i)} ---")
+        tr_i = np.concatenate([tr_i, ext_i]) if len(ext_i) else tr_i
+        print(f"\n--- fold {k} | train={len(tr_i)} (含外部 {len(ext_i)}) val={len(va_i)} ---")
         m, probs, yt, idx = train_fold(df.iloc[tr_i], df.iloc[va_i], args,
                                        c2i, device, k, ckpt_dir)
         fold_ms.append(m)
-        # 只记录主数据的 OOF 预测（排除外部噪声数据）
-        for j, vi in enumerate(va_i):
-            if vi < n_main:
-                oof_pred[vi] = probs.argmax(1)[j]
+        oof_pred[va_i] = probs.argmax(1)
 
     print(f"\n{'='*60}\n=== {args.n_folds} 折 CV 均值 ===")
     print(json.dumps(mean_of_dicts(fold_ms), indent=2))
