@@ -107,12 +107,17 @@ def build_tf(img_size, train):
 
 
 class ClsDataset(Dataset):
-    def __init__(self, df, image_col, task_col, class_to_idx, img_size, train):
+    def __init__(self, df, image_col, task_col, class_to_idx, img_size, train,
+                 is_external=None):
         self.df = df.reset_index(drop=True)
         self.image_col = image_col
         self.task_col = task_col
         self.c2i = class_to_idx
         self.tf = build_tf(img_size, train)
+        if is_external is not None:
+            self.is_ext = is_external[:len(df)]
+        else:
+            self.is_ext = [False] * len(df)
 
     def __len__(self):
         return len(self.df)
@@ -122,7 +127,7 @@ class ClsDataset(Dataset):
         img = read_image(row[self.image_col])
         x = self.tf(img)
         y = self.c2i[row[self.task_col]]
-        return x, y
+        return x, y, self.is_ext[i]
 
 
 # ============================================================ 模型
@@ -150,12 +155,75 @@ def build_model(arch, num_classes, pretrained, device):
     elif arch == "efficientnet_b3":
         m = _get("efficientnet_b3", "EfficientNet_B3_Weights")
         m.classifier[1] = nn.Linear(m.classifier[1].in_features, num_classes)
+    elif arch == "efficientnet_b7":
+        m = _get("efficientnet_b7", "EfficientNet_B7_Weights")
+        m.classifier[1] = nn.Linear(m.classifier[1].in_features, num_classes)
     elif arch == "convnext_tiny":
         m = _get("convnext_tiny", "ConvNeXt_Tiny_Weights")
         m.classifier[2] = nn.Linear(m.classifier[2].in_features, num_classes)
     else:
         raise ValueError(f"未知 arch: {arch}")
     return m.to(device)
+
+
+def load_seg_encoder_weights(model, seg_ckpt_path, device):
+    """从分割模型 checkpoint 中提取 EfficientNet encoder 权重，
+    迁移到分类模型的 backbone。
+
+    分割模型 = SMP Unet(encoder='efficientnet-b7')，state_dict 中
+    encoder 部分以 'encoder.' 开头。本函数：
+      1. 提取 encoder 权重
+      2. 与分类模型的 Conv2d / BatchNorm 按 shape 顺序匹配
+      3. 跳过无法匹配的层（如 SE 模块、decoder 等）
+    """
+    seg_sd = torch.load(seg_ckpt_path, map_location=device, weights_only=True)
+
+    # 1. 提取 encoder 权重（去掉 'encoder.' 前缀）
+    enc_sd = {}
+    for k, v in seg_sd.items():
+        if k.startswith("encoder."):
+            enc_sd[k[len("encoder."):]] = v
+
+    if not enc_sd:
+        # 没有 'encoder.' 前缀 → 可能直接就是 encoder 权重
+        enc_sd = seg_sd
+
+    # 2. 收集分类模型中所有 Conv2d / BN 层，按定义顺序
+    cls_params = []
+    for name, mod in model.named_modules():
+        if isinstance(mod, (nn.Conv2d, nn.BatchNorm2d)):
+            for pname, param in mod.named_parameters(recurse=False):
+                full = f"{name}.{pname}" if name else pname
+                cls_params.append((full, param))
+            for bname, buf in mod.named_buffers(recurse=False):
+                full = f"{name}.{bname}" if name else bname
+                cls_params.append((full, buf))
+
+    # 3. 收集 encoder 权重，保持原始顺序
+    enc_items = list(enc_sd.items())
+
+    # 4. 按 shape 有序匹配：遍历 cls 层，在 enc 中找第一个 shape 一致的
+    cls_sd = model.state_dict()
+    used = set()
+    matched, skipped = 0, 0
+    new_sd = dict(cls_sd)  # 从完整 state_dict 开始（包含 classifier 等）
+
+    for cls_name, cls_param in cls_params:
+        for i, (enc_name, enc_tensor) in enumerate(enc_items):
+            if i in used:
+                continue
+            if enc_tensor.shape == cls_param.shape:
+                new_sd[cls_name] = enc_tensor
+                used.add(i)
+                matched += 1
+                break
+        else:
+            skipped += 1
+
+    model.load_state_dict(new_sd)
+    print(f"[seg_weight] 从 {os.path.basename(seg_ckpt_path)} 迁移 encoder 权重: "
+          f"{matched} 层成功, {skipped} 层跳过")
+    return model
 
 
 # ============================================================ 不平衡处理
@@ -183,8 +251,9 @@ def balanced_sampler(labels, num_classes):
 def predict_probs(model, loader, device, tta=False):
     model.eval()
     P, Y = [], []
-    for x, y in loader:
-        x = x.to(device, non_blocking=True)
+    for batch in loader:
+        x = batch[0].to(device, non_blocking=True)
+        y = batch[1]
         with torch.amp.autocast("cuda", enabled=(device == "cuda")):
             logit = model(x)
             if tta:
@@ -194,33 +263,63 @@ def predict_probs(model, loader, device, tta=False):
     return np.concatenate(P, 0), np.concatenate(Y, 0)
 
 
+# ============================================================ Collate
+
+def _cls_collate(batch):
+    """ClsDataset 返回 3-tuple (x, y, is_ext)，自定义 collate 打包。"""
+    x = torch.stack([b[0] for b in batch])
+    y = torch.tensor([b[1] for b in batch], dtype=torch.long)
+    ext = torch.tensor([b[2] for b in batch], dtype=torch.bool)
+    return x, y, ext
+
+
 # ============================================================ 单折训练
 
 def train_fold(tr_df, va_df, args, class_to_idx, device, fold, ckpt_dir):
     nc = args.num_classes
+    tr_ext = tr_df["_is_external"].values if "_is_external" in tr_df.columns else None
+    va_ext = va_df["_is_external"].values if "_is_external" in va_df.columns else None
     tr_ds = ClsDataset(tr_df, args.image_col, args.task_col, class_to_idx,
-                       args.img_size, train=True)
+                       args.img_size, train=True, is_external=tr_ext)
     va_ds = ClsDataset(va_df, args.image_col, args.task_col, class_to_idx,
-                       args.img_size, train=False)
+                       args.img_size, train=False, is_external=va_ext)
 
     tr_labels = np.array([class_to_idx[v] for v in tr_df[args.task_col]])
     if args.balanced_sampler:
         tr_dl = DataLoader(tr_ds, batch_size=args.batch_size,
                            sampler=balanced_sampler(tr_labels, nc),
-                           num_workers=args.num_workers, pin_memory=True, drop_last=True)
+                           num_workers=args.num_workers, pin_memory=True,
+                           drop_last=True, collate_fn=_cls_collate)
     else:
         tr_dl = DataLoader(tr_ds, batch_size=args.batch_size, shuffle=True,
-                           num_workers=args.num_workers, pin_memory=True, drop_last=True)
+                           num_workers=args.num_workers, pin_memory=True,
+                           drop_last=True, collate_fn=_cls_collate)
     va_dl = DataLoader(va_ds, batch_size=args.batch_size,
-                       num_workers=args.num_workers, pin_memory=True)
+                       num_workers=args.num_workers, pin_memory=True,
+                       collate_fn=_cls_collate)
 
     model = build_model(args.arch, nc, args.pretrained, device)
+
+    # 加载分割预训练 encoder 权重（仅 EfficientNet 系列）
+    if args.seg_weight and "efficientnet" in args.arch:
+        load_seg_encoder_weights(model, args.seg_weight, device)
+
     w = class_weights_from(tr_labels, nc, device) if args.class_weight else None
     loss_fn = nn.CrossEntropyLoss(weight=w, label_smoothing=args.label_smoothing,
                                   reduction="none")  # reduction=none 用于 Mixup
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr,
                             weight_decay=args.weight_decay)
-    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
+
+    # Cosine warmup（step-level，与分割脚本一致）
+    def _lr_lambda(step):
+        warmup_steps = args.warmup_epochs * len(tr_dl)
+        total_steps = args.epochs * len(tr_dl)
+        if step < warmup_steps:
+            return step / max(warmup_steps, 1)
+        progress = (step - warmup_steps) / max(total_steps - warmup_steps, 1)
+        return 0.5 * (1 + np.cos(np.pi * progress))
+
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, _lr_lambda)
     scaler = torch.amp.GradScaler("cuda", enabled=(device == "cuda"))
 
     # Mixup 初始化
@@ -235,23 +334,29 @@ def train_fold(tr_df, va_df, args, class_to_idx, device, fold, ckpt_dir):
         t0 = time.time()
         model.train()
         tot, nb = 0.0, 0
-        for x, y in tr_dl:
+        for x, y, is_ext in tr_dl:
             x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
+            is_ext = is_ext.to(device, non_blocking=True)
+            # 构造逐样本权重：外部噪声数据降权
+            sw = torch.ones(x.size(0), device=device)
+            if args.external_weight < 1.0:
+                sw[is_ext] = args.external_weight
             opt.zero_grad(set_to_none=True)
             with torch.amp.autocast("cuda", enabled=(device == "cuda")):
                 if mixup:
                     mixed_x, y_a, y_b, lam = mixup(x, y, nc)
                     out = model(mixed_x)
                     loss = lam * loss_fn(out, y_a) + (1 - lam) * loss_fn(out, y_b)
-                    loss = loss.mean()
+                    loss = (loss * sw).sum() / sw.sum()
                 else:
-                    loss = loss_fn(model(x), y).mean()
+                    loss = (loss_fn(model(x), y) * sw).sum() / sw.sum()
             scaler.scale(loss).backward()
             scaler.unscale_(opt)
             torch.nn.utils.clip_grad_norm_(model.parameters(), 3.0)  # 梯度裁剪
             scaler.step(opt); scaler.update()
+            sched.step()  # step-level LR
             tot += loss.item(); nb += 1
-        sched.step()
+        # step-level scheduler already stepped inside batch loop
 
         probs, yt = predict_probs(model, va_dl, device)
         yp = probs.argmax(1)
@@ -290,7 +395,8 @@ def main():
     ap.add_argument("--num_classes", type=int, required=True)
     ap.add_argument("--arch", default="resnet50",
                     choices=["resnet34", "resnet50", "efficientnet_b0",
-                             "efficientnet_b3", "convnext_tiny"])
+                             "efficientnet_b3", "efficientnet_b7",
+                             "convnext_tiny"])
     ap.add_argument("--img_size", type=int, default=224)
     ap.add_argument("--batch_size", type=int, default=32)
     ap.add_argument("--epochs", type=int, default=30)
@@ -308,8 +414,16 @@ def main():
     ap.add_argument("--eval_ckpt", default=None, help="逗号分隔的权重，多折集成")
     ap.add_argument("--ckpt_root", default="checkpoints/cls")
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--warmup_epochs", type=int, default=5,
+                    help="学习率线性预热轮数（默认 5）")
     ap.add_argument("--mixup_alpha", type=float, default=0.3,
                     help="Mixup Beta 分布参数，0=关闭，>0 启用正则化")
+    ap.add_argument("--seg_weight", default=r"C:\Users\250030320\OneDrive - GE HealthCare\Desktop\ThyroidXL\ThyroidXL_Camp\best.pt",
+                    help="分割模型 checkpoint 路径，提取 encoder 权重初始化分类模型")
+    ap.add_argument("--external_csv", default=None,
+                    help="外部数据 CSV（如 data/ptc_external.csv），仅用于该 task_col 有标签的行")
+    ap.add_argument("--external_weight", type=float, default=0.5,
+                    help="外部数据 loss 权重 (0~1)，噪声越大设越小，默认 0.5")
     args = ap.parse_args()
 
     torch.manual_seed(args.seed); np.random.seed(args.seed)
@@ -328,7 +442,8 @@ def main():
         c2i = {c: i for i, c in enumerate(classes)}
         ds = ClsDataset(te_df, args.image_col, args.task_col, c2i,
                         args.img_size, train=False)
-        dl = DataLoader(ds, batch_size=args.batch_size, num_workers=args.num_workers)
+        dl = DataLoader(ds, batch_size=args.batch_size,
+                        num_workers=args.num_workers, collate_fn=_cls_collate)
 
         acc_probs, yt = None, None
         for ck in args.eval_ckpt.split(","):
@@ -350,11 +465,31 @@ def main():
     # ---------------- 训练 ----------------
     df = pd.read_csv(args.train_csv)
     df = df[df[args.task_col].notna()].reset_index(drop=True)   # 丢掉该任务无标签的样本
+    df["_is_external"] = False
+    n_main = len(df)
+
+    # ---- 加载外部数据 ----
+    if args.external_csv:
+        ext_df = pd.read_csv(args.external_csv)
+        ext_df = ext_df[ext_df[args.task_col].notna()].reset_index(drop=True)
+        if len(ext_df) > 0:
+            for col in df.columns:
+                if col not in ext_df.columns:
+                    ext_df[col] = float("nan") if col != "_is_external" else True
+            ext_df["_is_external"] = True
+            ext_df = ext_df[df.columns]  # 对齐列顺序
+            df = pd.concat([df, ext_df], ignore_index=True)
+            print(f"[external] +{len(ext_df)} 条外部数据 (来自 {args.external_csv}), "
+                  f"external_weight={args.external_weight}")
+        else:
+            print(f"[external] {args.external_csv} 中无 {args.task_col} 标签，跳过")
+
     if args.limit:
         df = df.head(args.limit)
+        n_main = int((~df["_is_external"]).sum())
         print(f"[smoke] 冒烟模式: n={len(df)}")
 
-    classes = sorted(df[args.task_col].unique().tolist())
+    classes = sorted(df.iloc[:n_main][args.task_col].unique().tolist())
     assert len(classes) == args.num_classes, \
         f"实际类别 {classes}（{len(classes)}类）与 --num_classes {args.num_classes} 不符"
     c2i = {c: i for i, c in enumerate(classes)}
@@ -363,8 +498,12 @@ def main():
         json.dump(classes, f, ensure_ascii=False)
 
     y_all = np.array([c2i[v] for v in df[args.task_col]])
-    g_all = df[args.patient_col].values
-    print(f"[data] n={len(df)} 类别={classes} 分布={np.bincount(y_all).tolist()}")
+    g_all = df[args.patient_col].astype(str).values  # 统一转 str 避免 int/str 混合排序报错
+    n_main = len(df) if not args.external_csv else n_main
+    is_ext_all = df["_is_external"].values if "_is_external" in df.columns else np.zeros(len(df), dtype=bool)
+    n_ext = int(is_ext_all.sum())
+    print(f"[data] n={len(df)} (主数据 {n_main} + 外部 {n_ext}) "
+          f"类别={classes} 分布={np.bincount(y_all).tolist()}")
 
     # StratifiedGroupKFold：同时保证「同患者不跨折」+「每折类别分布一致」
     try:
@@ -376,13 +515,18 @@ def main():
         print(f"[warn] StratifiedGroupKFold 不可用({e})，退回 GroupKFold")
         folds = list(GroupKFold(n_splits=args.n_folds).split(df, y_all, groups=g_all))
 
-    fold_ms, oof_pred, oof_true = [], np.zeros(len(df), dtype=int), y_all.copy()
+    fold_ms = []
+    oof_pred = np.zeros(n_main, dtype=int)
+    oof_true = y_all[:n_main].copy()
     for k, (tr_i, va_i) in enumerate(folds):
         print(f"\n--- fold {k} | train={len(tr_i)} val={len(va_i)} ---")
         m, probs, yt, idx = train_fold(df.iloc[tr_i], df.iloc[va_i], args,
                                        c2i, device, k, ckpt_dir)
         fold_ms.append(m)
-        oof_pred[va_i] = probs.argmax(1)
+        # 只记录主数据的 OOF 预测（排除外部噪声数据）
+        for j, vi in enumerate(va_i):
+            if vi < n_main:
+                oof_pred[vi] = probs.argmax(1)[j]
 
     print(f"\n{'='*60}\n=== {args.n_folds} 折 CV 均值 ===")
     print(json.dumps(mean_of_dicts(fold_ms), indent=2))
@@ -395,7 +539,7 @@ def main():
     print("混淆矩阵 (行=真值, 列=预测):")
     print(confusion_matrix(oof_true, oof_pred))
 
-    out = df.copy()
+    out = df.iloc[:n_main].copy()
     out["_oof_pred"] = [classes[i] for i in oof_pred]
     out.to_csv(os.path.join(ckpt_dir, "oof_predictions.csv"), index=False)
     print(f"\n[saved] {ckpt_dir}/oof_predictions.csv  (拿去做错例分析)")

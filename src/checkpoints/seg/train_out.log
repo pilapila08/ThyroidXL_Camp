@@ -1,0 +1,40 @@
+[env] device=cuda arch=smp_unet img_size=512 encoder=efficientnet-b3 weights=imagenet
+[train] batch_size=4 × grad_accum=2 = effective 8
+[data] train=8144 val=1397
+[model] SMP smp_unet encoder=efficientnet-b3 weights=imagenet
+[EMA] enabled, decay=0.999
+[resume] 从 epoch 4 续训, 历史 best_dice=0.8828 @ ep3
+ep 004/80 | loss 0.1614 | dice 0.8868 iou 0.8069 hd95 20.8 | lr 1.00e-04 | 857s
+    -> 新最佳，已保存 best.pt (dice=0.8868)
+ep 005/80 | loss 0.1684 | dice 0.8860 iou 0.8061 hd95 21.6 | lr 2.00e-04 | 1027s
+ep 006/80 | loss 0.1784 | dice 0.8560 iou 0.7713 hd95 30.8 | lr 3.00e-04 | 1038s
+ep 007/80 | loss 0.1824 | dice 0.8731 iou 0.7884 hd95 23.2 | lr 4.00e-04 | 1035s
+ep 008/80 | loss 0.1816 | dice 0.8811 iou 0.7993 hd95 21.8 | lr 5.00e-04 | 1019s
+ep 009/80 | loss 0.1932 | dice 0.8753 iou 0.7908 hd95 24.4 | lr 6.00e-04 | 1011s
+ep 010/80 | loss 0.1867 | dice 0.8723 iou 0.7895 hd95 23.4 | lr 7.00e-04 | 970s
+ep 011/80 | loss 0.1869 | dice 0.8551 iou 0.7665 hd95 29.4 | lr 8.00e-04 | 991s
+ep 012/80 | loss 0.1948 | dice 0.8647 iou 0.7798 hd95 24.7 | lr 9.00e-04 | 996s
+ep 013/80 | loss 0.1933 | dice 0.8710 iou 0.7851 hd95 26.5 | lr 1.00e-03 | 978s
+ep 014/80 | loss 0.1892 | dice 0.8589 iou 0.7725 hd95 28.5 | lr 1.00e-03 | 972s
+ep 015/80 | loss 0.1868 | dice 0.8688 iou 0.7824 hd95 25.5 | lr 1.00e-03 | 990s
+ep 016/80 | loss 0.1825 | dice 0.8754 iou 0.7928 hd95 23.6 | lr 9.99e-04 | 990s
+ep 017/80 | loss 0.1793 | dice 0.8603 iou 0.7738 hd95 28.5 | lr 9.98e-04 | 1014s
+ep 018/80 | loss 0.1739 | dice 0.8771 iou 0.7969 hd95 26.1 | lr 9.97e-04 | 1018s
+ep 019/80 | loss 0.1663 | dice 0.8810 iou 0.8000 hd95 22.2 | lr 9.96e-04 | 1066s
+[early stop] 连续 15 轮无提升，停止于 ep19
+
+[done] 最佳 dice=0.8868 @ epoch 4
+[EMA] 已保存 EMA 权重 best_ema.pt
+
+[阈值搜索]
+    thresh=0.30  dice=0.8854
+    thresh=0.40  dice=0.8849
+    thresh=0.45  dice=0.8842
+    thresh=0.50  dice=0.8833
+    thresh=0.55  dice=0.8821
+    thresh=0.60  dice=0.8806
+    thresh=0.70  dice=0.8762
+  最佳阈值=0.3 dice=0.8854（正式评测时用 --thresh 0.3）
+
+[多尺度 TTA] scales=(0.75, 1.0, 1.25) + hflip
+[+multi-scale TTA] dice=0.8877 iou=0.8089 hd95=21.6

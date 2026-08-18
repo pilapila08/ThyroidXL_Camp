@@ -1,0 +1,181 @@
+[env] device=cuda task=ptc K=2 arch=resnet50
+[data] n=1412 类别=['non_ptc_pathology', 'ptc'] 分布=[198, 1214]
+
+--- fold 0 | train=1130 val=282 ---
+  [Mixup] alpha=0.3
+  fold0 ep001 | loss 0.3450 | macroF1 0.4359 | 103s
+  fold0 ep002 | loss 0.3285 | macroF1 0.4634 | 110s
+  fold0 ep003 | loss 0.2952 | macroF1 0.6249 | 130s
+  fold0 ep004 | loss 0.2908 | macroF1 0.7121 | 100s
+  fold0 ep005 | loss 0.2891 | macroF1 0.5540 | 131s
+  fold0 ep006 | loss 0.2743 | macroF1 0.7232 | 119s
+  fold0 ep007 | loss 0.2681 | macroF1 0.7619 | 119s
+  fold0 ep008 | loss 0.2635 | macroF1 0.5540 | 120s
+  fold0 ep009 | loss 0.2516 | macroF1 0.6409 | 115s
+  fold0 ep010 | loss 0.2524 | macroF1 0.7378 | 111s
+  fold0 ep011 | loss 0.2459 | macroF1 0.7083 | 98s
+  fold0 ep012 | loss 0.2497 | macroF1 0.6901 | 95s
+  fold0 ep013 | loss 0.2411 | macroF1 0.6736 | 111s
+  fold0 ep014 | loss 0.2219 | macroF1 0.5942 | 111s
+  fold0 ep015 | loss 0.2205 | macroF1 0.7246 | 112s
+  fold0 ep016 | loss 0.2182 | macroF1 0.6177 | 107s
+  fold0 ep017 | loss 0.2037 | macroF1 0.6759 | 102s
+  fold0 ep018 | loss 0.1921 | macroF1 0.6153 | 92s
+  fold0 ep019 | loss 0.2153 | macroF1 0.7171 | 123s
+  fold0 [early stop] @ep19
+  fold0 最佳 macroF1=0.7619 @ep7 | TTA后 {'macro_f1': 0.7619499841722064, 'balanced_accuracy': 0.7619499841722064, 'accuracy': 0.8865248226950354}
+
+--- fold 1 | train=1129 val=283 ---
+  [Mixup] alpha=0.3
+  fold1 ep001 | loss 0.3415 | macroF1 0.3163 | 100s
+  fold1 ep002 | loss 0.3341 | macroF1 0.7660 | 118s
+  fold1 ep003 | loss 0.3208 | macroF1 0.4618 | 103s
+  fold1 ep004 | loss 0.3101 | macroF1 0.7292 | 164s
+  fold1 ep005 | loss 0.2854 | macroF1 0.7174 | 257s
+  fold1 ep006 | loss 0.2862 | macroF1 0.7617 | 120s
+  fold1 ep007 | loss 0.2875 | macroF1 0.7861 | 111s
+  fold1 ep008 | loss 0.2641 | macroF1 0.5140 | 122s
+  fold1 ep009 | loss 0.2546 | macroF1 0.7754 | 119s
+  fold1 ep010 | loss 0.2574 | macroF1 0.7025 | 228s
+  fold1 ep011 | loss 0.2412 | macroF1 0.6252 | 246s
+  fold1 ep012 | loss 0.2459 | macroF1 0.6708 | 282s
+  fold1 ep013 | loss 0.2320 | macroF1 0.7895 | 283s
+  fold1 ep014 | loss 0.2262 | macroF1 0.6676 | 285s
+  fold1 ep015 | loss 0.2262 | macroF1 0.7814 | 253s
+  fold1 ep016 | loss 0.2044 | macroF1 0.7742 | 269s
+  fold1 ep017 | loss 0.2172 | macroF1 0.7597 | 264s
+  fold1 ep018 | loss 0.2149 | macroF1 0.7490 | 268s
+  fold1 ep019 | loss 0.2097 | macroF1 0.8289 | 555s
+  fold1 ep020 | loss 0.2125 | macroF1 0.7911 | 103s
+  fold1 ep021 | loss 0.1863 | macroF1 0.7754 | 101s
+  fold1 ep022 | loss 0.2041 | macroF1 0.7933 | 92s
+  fold1 ep023 | loss 0.1929 | macroF1 0.8235 | 91s
+  fold1 ep024 | loss 0.1919 | macroF1 0.8146 | 91s
+  fold1 ep025 | loss 0.1888 | macroF1 0.7895 | 90s
+  fold1 ep026 | loss 0.1772 | macroF1 0.7800 | 96s
+  fold1 ep027 | loss 0.1643 | macroF1 0.7903 | 91s
+  fold1 ep028 | loss 0.1965 | macroF1 0.7667 | 76s
+  fold1 ep029 | loss 0.1779 | macroF1 0.7953 | 92s
+  fold1 ep030 | loss 0.1986 | macroF1 0.7903 | 97s
+  fold1 最佳 macroF1=0.8289 @ep19 | TTA后 {'macro_f1': 0.8288651481556137, 'balanced_accuracy': 0.8357510288065844, 'accuracy': 0.9151943462897526}
+
+--- fold 2 | train=1129 val=283 ---
+  [Mixup] alpha=0.3
+  fold2 ep001 | loss 0.3399 | macroF1 0.2214 | 90s
+  fold2 ep002 | loss 0.3228 | macroF1 0.5569 | 78s
+  fold2 ep003 | loss 0.3028 | macroF1 0.5035 | 81s
+  fold2 ep004 | loss 0.2942 | macroF1 0.5009 | 81s
+  fold2 ep005 | loss 0.2662 | macroF1 0.6499 | 81s
+  fold2 ep006 | loss 0.2720 | macroF1 0.5954 | 82s
+  fold2 ep007 | loss 0.2553 | macroF1 0.6215 | 80s
+  fold2 ep008 | loss 0.2628 | macroF1 0.6050 | 82s
+  fold2 ep009 | loss 0.2400 | macroF1 0.7080 | 96s
+  fold2 ep010 | loss 0.2348 | macroF1 0.6837 | 102s
+  fold2 ep011 | loss 0.2364 | macroF1 0.7024 | 94s
+  fold2 ep012 | loss 0.2210 | macroF1 0.6087 | 79s
+  fold2 ep013 | loss 0.2520 | macroF1 0.6960 | 78s
+  fold2 ep014 | loss 0.2130 | macroF1 0.7123 | 78s
+  fold2 ep015 | loss 0.2186 | macroF1 0.6470 | 81s
+  fold2 ep016 | loss 0.2253 | macroF1 0.6461 | 82s
+  fold2 ep017 | loss 0.2052 | macroF1 0.6361 | 78s
+  fold2 ep018 | loss 0.1942 | macroF1 0.6611 | 79s
+  fold2 ep019 | loss 0.1917 | macroF1 0.6529 | 79s
+  fold2 ep020 | loss 0.2028 | macroF1 0.6734 | 80s
+  fold2 ep021 | loss 0.1735 | macroF1 0.6572 | 79s
+  fold2 ep022 | loss 0.1808 | macroF1 0.6292 | 79s
+  fold2 ep023 | loss 0.1786 | macroF1 0.6500 | 79s
+  fold2 ep024 | loss 0.2072 | macroF1 0.6271 | 79s
+  fold2 ep025 | loss 0.1982 | macroF1 0.6577 | 79s
+  fold2 ep026 | loss 0.1802 | macroF1 0.6160 | 79s
+  fold2 [early stop] @ep26
+  fold2 最佳 macroF1=0.7123 @ep14 | TTA后 {'macro_f1': 0.7123050634827937, 'balanced_accuracy': 0.7570987654320988, 'accuracy': 0.833922261484099}
+
+--- fold 3 | train=1130 val=282 ---
+  [Mixup] alpha=0.3
+  fold3 ep001 | loss 0.3360 | macroF1 0.5495 | 80s
+  fold3 ep002 | loss 0.3165 | macroF1 0.5988 | 80s
+  fold3 ep003 | loss 0.2952 | macroF1 0.4526 | 80s
+  fold3 ep004 | loss 0.2851 | macroF1 0.6497 | 79s
+  fold3 ep005 | loss 0.2781 | macroF1 0.6475 | 81s
+  fold3 ep006 | loss 0.2681 | macroF1 0.6085 | 80s
+  fold3 ep007 | loss 0.2594 | macroF1 0.7146 | 80s
+  fold3 ep008 | loss 0.2577 | macroF1 0.6345 | 81s
+  fold3 ep009 | loss 0.2448 | macroF1 0.7036 | 80s
+  fold3 ep010 | loss 0.2525 | macroF1 0.7245 | 80s
+  fold3 ep011 | loss 0.2361 | macroF1 0.5465 | 81s
+  fold3 ep012 | loss 0.2343 | macroF1 0.7619 | 82s
+  fold3 ep013 | loss 0.2377 | macroF1 0.6790 | 81s
+  fold3 ep014 | loss 0.2280 | macroF1 0.6990 | 80s
+  fold3 ep015 | loss 0.2090 | macroF1 0.7013 | 81s
+  fold3 ep016 | loss 0.1982 | macroF1 0.7524 | 80s
+  fold3 ep017 | loss 0.2111 | macroF1 0.7083 | 80s
+  fold3 ep018 | loss 0.2144 | macroF1 0.6821 | 80s
+  fold3 ep019 | loss 0.2178 | macroF1 0.7524 | 80s
+  fold3 ep020 | loss 0.1950 | macroF1 0.7224 | 81s
+  fold3 ep021 | loss 0.2015 | macroF1 0.6987 | 80s
+  fold3 ep022 | loss 0.1992 | macroF1 0.7227 | 78s
+  fold3 ep023 | loss 0.1942 | macroF1 0.7770 | 79s
+  fold3 ep024 | loss 0.1965 | macroF1 0.7350 | 79s
+  fold3 ep025 | loss 0.1922 | macroF1 0.7471 | 78s
+  fold3 ep026 | loss 0.1895 | macroF1 0.7453 | 78s
+  fold3 ep027 | loss 0.1773 | macroF1 0.7404 | 78s
+  fold3 ep028 | loss 0.2040 | macroF1 0.7567 | 78s
+  fold3 ep029 | loss 0.1882 | macroF1 0.7567 | 78s
+  fold3 ep030 | loss 0.1845 | macroF1 0.7511 | 78s
+  fold3 最佳 macroF1=0.7770 @ep23 | TTA后 {'macro_f1': 0.7770143149284253, 'balanced_accuracy': 0.7627066115702479, 'accuracy': 0.8971631205673759}
+
+--- fold 4 | train=1130 val=282 ---
+  [Mixup] alpha=0.3
+  fold4 ep001 | loss 0.3452 | macroF1 0.6370 | 79s
+  fold4 ep002 | loss 0.3337 | macroF1 0.6089 | 80s
+  fold4 ep003 | loss 0.3295 | macroF1 0.3539 | 79s
+  fold4 ep004 | loss 0.2998 | macroF1 0.8421 | 79s
+  fold4 ep005 | loss 0.3019 | macroF1 0.6934 | 80s
+  fold4 ep006 | loss 0.2885 | macroF1 0.7466 | 79s
+  fold4 ep007 | loss 0.2821 | macroF1 0.3656 | 79s
+  fold4 ep008 | loss 0.2855 | macroF1 0.8726 | 80s
+  fold4 ep009 | loss 0.2761 | macroF1 0.6515 | 80s
+  fold4 ep010 | loss 0.2632 | macroF1 0.7574 | 3381s
+  fold4 ep011 | loss 0.2511 | macroF1 0.5345 | 80s
+  fold4 ep012 | loss 0.2510 | macroF1 0.7326 | 81s
+  fold4 ep013 | loss 0.2418 | macroF1 0.7758 | 81s
+  fold4 ep014 | loss 0.2259 | macroF1 0.6678 | 79s
+  fold4 ep015 | loss 0.2326 | macroF1 0.7328 | 80s
+  fold4 ep016 | loss 0.2248 | macroF1 0.6240 | 79s
+  fold4 ep017 | loss 0.2144 | macroF1 0.7830 | 80s
+  fold4 ep018 | loss 0.2157 | macroF1 0.7214 | 92s
+  fold4 ep019 | loss 0.2139 | macroF1 0.7487 | 103s
+  fold4 ep020 | loss 0.2224 | macroF1 0.7032 | 102s
+  fold4 [early stop] @ep20
+  fold4 最佳 macroF1=0.8726 @ep8 | TTA后 {'macro_f1': 0.872628726287263, 'balanced_accuracy': 0.8486862931307375, 'accuracy': 0.9432624113475178}
+
+============================================================
+=== 5 折 CV 均值 ===
+{
+  "macro_f1": 0.7905526474052604,
+  "balanced_accuracy": 0.793238536622375,
+  "accuracy": 0.8952133924767562
+}
+
+=== OOF 整体（更可信的单一数字）===
+{
+  "macro_f1": 0.78713018535043,
+  "balanced_accuracy": 0.793220508212271,
+  "accuracy": 0.8951841359773371
+}
+
+逐类报告:
+                   precision    recall  f1-score   support
+
+non_ptc_pathology     0.6202    0.6515    0.6355       198
+              ptc     0.9427    0.9349    0.9388      1214
+
+         accuracy                         0.8952      1412
+        macro avg     0.7814    0.7932    0.7871      1412
+     weighted avg     0.8975    0.8952    0.8963      1412
+
+混淆矩阵 (行=真值, 列=预测):
+[[ 129   69]
+ [  79 1135]]
+
+[saved] checkpoints/cls\ptc/oof_predictions.csv  (拿去做错例分析)

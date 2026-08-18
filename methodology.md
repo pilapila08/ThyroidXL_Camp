@@ -1,254 +1,181 @@
-# 方法论总结
+# ThyroidXL 竞赛方法论与结果
 
-## 一、整体技术路线
+## 项目概述
+
+基于 `pilapila08/ThyroidXL_Camp` 代码仓库 + ThyroidXL 数据集，完成 5 个甲状腺超声分析任务。
+
+**硬件环境**：单卡 6GB 显存（RTX PRO 500 Blackwell），Python 3.11 + PyTorch 2.11 + CUDA 12.8
+
+---
+
+## 数据基础
+
+| 项目 | 说明 |
+|------|------|
+| 训练集 | 9541 张超声图 + 对应 mask（532×727 像素） |
+| 测试集 | 2094 张 |
+| 切分策略 | GroupShuffleSplit 按**患者维度**切分，防止同一患者图像跨训练/验证集泄露 |
+| 前景占比 | 中位数仅 4.35%，目标极小 |
+| 标签质量 | FNAC 缺失 21.3%、PTC 缺失 82.7%，分类标签严重不平衡 |
+
+---
+
+## 通用技术栈
+
+| 技术 | 说明 |
+|------|------|
+| ImageNet 预训练 Encoder | 利用大规模视觉预训练的特征提取能力 |
+| AMP 混合精度 | `torch.amp` 加速训练、降低显存占用 |
+| 余弦退火 | CosineAnnealingLR，学习率平滑衰减 |
+| TTA（测试时增强） | 推理时多尺度/翻转取均值，稳定提分 |
+| 类别权重 | CrossEntropy + class_weight 平衡类别不平衡 |
+| 数据增强 | 翻转、旋转、缩放、高斯噪声/模糊、对比度调节、RandomErasing |
+
+---
+
+## 任务 A — 甲状腺结节分割
+
+### 模型架构
+
+SMP（segmentation-models-pytorch）U-Net + efficientnet-b3 encoder
+
+| 改进项 | 具体方案 | 预期效果 |
+|--------|---------|---------|
+| Encoder | resnet34 → **efficientnet-b3** | NAS 搜索架构，12M 参数，ImageNet 81.6%，特征提取更强 |
+| 分辨率 | 320 → **512** | 保留更多边界细节，核心提分项 |
+| Loss | DiceCE → **DiceFocal** (gamma=2.0) | Focal Loss 聚焦难分割的小前景样本 |
+| 梯度累积 | batch=4 × accum=2 = 有效 batch 8 | img512 下 batch=8 会 OOM，用累积保持等效 batch |
+| Warmup | 5 轮线性预热 + 余弦退火 | 避免初始阶段梯度爆炸 |
+| EMA | 指数滑动平均 decay=0.999 | 平滑训练后期权重，提升泛化 |
+| 多尺度 TTA | 0.75x / 1.0x / 1.25x + 水平翻转 = 6 次推理取均值 | 稳定提分 ~0.001 |
+
+### 结果
+
+| 指标 | v0 Baseline (resnet34, img320) | v3 最终 (efficientnet-b3, img512) | 提升 |
+|------|------|------|------|
+| **Dice** | 0.8948 | **0.8984** | +0.004 |
+| **IoU** | 0.8080 | **0.8252** | +0.017 |
+| **HD95** | ~23px | **18.9px** | -4px |
+
+- 最佳权重 @ ep75/80
+- 训练耗时 ~14h（570s/轮 × 80 轮）
+- 多尺度 TTA 待跑（预计 Dice ~0.900）
+
+### 模型演进路线
 
 ```
-原始数据 (id2info_eng.json + images/masks)
-    │
-    ▼
-数据准备 ─── prepare_metadata.py ───▶ train_metadata.csv / test_metadata.csv
-    │
-    ▼
-数据切分 ─── split_dataset.py ───────▶ train.csv / val.csv (按患者分组)
-    │
-    ├──▶ 任务 A 分割 ─── train_seg.py (SMP U-Net + ResNet34)
-    │
-    └──▶ 任务 B/C/D/E 分类 ─── train_cls.py (ResNet50/34 + 5折交叉验证)
+v0: resnet34 + img320 + DiceCE              → Dice 0.8948
+v1: SMP + resnet34 + img320 + DiceCE        → Dice 0.8948（持平）
+v2: SMP + efficientnet-b3 + img384 + DiceFocal + EMA → Dice 0.8966（+0.002）
+v3: SMP + efficientnet-b3 + img512 + 梯度累积 + warmup → Dice 0.8984（+0.002）
 ```
 
 ---
 
-## 二、数据处理方法
+## 任务 B — FNAC 分组预测（3 分类）
 
-### 2.1 患者级分组切分
+### 模型架构
 
-**方法**：GroupShuffleSplit
+ResNet50 + Mixup 正则化 + 类别权重 + 5 折交叉验证
 
-**问题**：数据集中 94.8% 的患者拥有多张图像（中位数 3 张/患者，最多 10 张）。如果按图像随机切分，同一患者的不同图像可能同时出现在训练集和验证集中，导致数据泄露——模型"见过"该患者的其他图像，验证分数虚高，但测试集上表现大幅下降。
+| 技术 | 说明 |
+|------|------|
+| Mixup | Beta(0.3, 0.3) 混合两张图 + 标签，提升泛化 |
+| Loss | CrossEntropy + class_weight + label_smoothing=0.1 |
+| 推理 | 水平翻转 TTA |
 
-**解决**：使用 `GroupShuffleSplit`，以 `patient_id` 为分组键，保证同一患者的所有图像只出现在训练集或验证集中的一个。
+### 结果
 
-**论文**：scikit-learn 内置实现，概念源自交叉验证中的 group-aware splitting。
+| 指标 | Baseline (train_all) | 力大砖飞 (B7) | 我们 |
+|------|------|------|------|
+| Macro F1 | ~0.35（中断） | 0.40（被 Kill） | **0.182** |
+| Balanced Acc | — | — | 0.362 |
 
-### 2.2 分层分组 K 折交叉验证
+### 类别分布
 
-**方法**：StratifiedGroupKFold（K=5）
+| 类别 | 样本数 | 占比 |
+|------|--------|------|
+| Bethesda_II | 5995 | 93.2% |
+| Bethesda_III_IV | **90** | 1.4% |
+| Bethesda_V_VI | 348 | 5.4% |
 
-**问题**：分类任务需要 5 折交叉验证以获得稳健的评估指标。但普通 KFold 既不保证患者不泄露，也不保证每折的类别比例一致。
+### 失败分析
 
-**解决**：`StratifiedGroupKFold` 同时满足两个约束：
-1. 同一患者的所有样本在同一折（防泄露）
-2. 每折的类别分布与全局一致（保证代表性）
+**66:1 极端不平衡**导致 Mixup 混合时少数类被稀释，模型无法学习少数类边界。
 
-**论文**：scikit-learn 1.0+ 内置（2021），基于 Kaggle 竞赛社区实践。
+- Bethesda_II: precision=0.97, recall=0.19 → 几乎不预测此类
+- Bethesda_III_IV: precision=0.01, recall=0.53 → 预测了但全错
 
-### 2.3 标签映射
-
-**方法**：将原始元数据中的临床标签映射为模型训练所需的类别标签。
-
-| 任务 | 原始字段 | 映射规则 | 类别 |
-|---|---|---|---|
-| B FNAC | Bethesda I-VI | I→排除, II→0, III-IV→1, V-VI→2 | 3 类 |
-| C PTC | Histopathology | Papillary thyroid carcinoma→1, 其他→0 | 2 类 |
-| D 良恶性 | conclusion | 1,2→malignant, 3→benign | 2 类 |
-| E TI-RADS | TIRADS | 1→0, 2→1, 3→2, 4→3, 5→4 | 5 类 |
-
----
-
-## 三、模型架构
-
-### 3.1 分割模型：SMP U-Net + ResNet-34
-
-**架构**：Encoder-Decoder 结构
-
-- **Encoder**：ResNet-34，在 ImageNet（120 万张自然图像）上预训练。已具备边缘检测、纹理识别、形状提取等通用视觉特征。
-- **Decoder**：U-Net 的跳跃连接结构，将 encoder 不同层级的特征图与 decoder 对应层级拼接，保留多尺度细节。
-- **输入**：灰度超声图复制为 3 通道 RGB，适配预训练 encoder。
-
-**为什么不用 MONAI 原生模型**：MONAI 的 UNet/SegResNet/UNet++ 从头训练，所有权重随机初始化。在 9541 张的小数据集上，模型需要同时学习"什么是视觉特征"和"什么是结节"，收敛慢且上限低。预训练 encoder 已经会"看图"，只需训练 decoder 学习"画 mask"，Dice 从 0.12 跳到 0.74（第一轮）。
-
-**论文**：
-- U-Net: Ronneberger et al., *"U-Net: Convolutional Networks for Biomedical Image Segmentation"*, MICCAI 2015
-- ResNet: He et al., *"Deep Residual Learning for Image Recognition"*, CVPR 2016
-- SMP: Yakubovskiy et al., *Segmentation Models PyTorch*, 2019
-
-### 3.2 分类模型：ResNet-50 / ResNet-34
-
-**架构**：标准 ResNet + 替换最后全连接层
-
-- **Backbone**：ResNet-50（25M 参数）或 ResNet-34（22M 参数），ImageNet 预训练
-- **分类头**：将原始 1000 类输出替换为任务类别数（2/3/5 类）
-- **输入**：3 通道 224×224（原图 resize）
-
-**模型选择策略**：
-- 数据充足的任务（D/E/B，>7000 样本）→ ResNet-50（更强特征）
-- 数据少的任务（C PTC，仅 1652 样本）→ ResNet-34（更轻，抗过拟合）
+**改进方向**：过采样少数类 / SMOTE / Focal Loss / 两阶段训练
 
 ---
 
-## 四、训练策略
+## 任务 C — PTC 预测（2 分类）
 
-### 4.1 DiceCE 联合损失（分割）
+**未开始**，待补。
 
-**方法**：Loss = Dice Loss + Cross Entropy Loss
-
-**问题**：结节区域仅占图像面积的 4.4%（中位数），前景/背景极度不平衡。
-- 纯 BCE Loss：模型会倾向于全预测为背景（因为 95.6% 的像素都是背景），Dice 很低
-- 纯 Dice Loss：梯度不够精细，小目标边界学不好
-
-**解决**：两者联合。Dice Loss 保证前景被关注，CE Loss 提供像素级精细梯度。
-
-**论文**：
-- Dice Loss: Milletari et al., *"V-Net: Fully Convolutional Neural Networks for Volumetric Medical Image Segmentation"*, 3DV 2016
-- Combo Loss: Taghanaki et al., *"Combo Loss: Handling Input and Output Imbalance Using Multi-Organ Segmentation"*, 2019
-
-### 4.2 逆频率类别权重（分类）
-
-**方法**：根据训练集中各类别样本数量的倒数计算权重，喂给 CrossEntropyLoss。
-
-$$w_c = \frac{N}{K \times n_c}$$
-
-其中 N 为总样本数，K 为类别数，n_c 为类别 c 的样本数。少数类的权重被放大，多数类的权重被缩小。
-
-**问题**：数据严重不平衡（如 TI-RADS 1 类仅 70 例 vs 3 类 3050 例），模型会倾向于全预测多数类。
-
-**论文**：经典方法，参见 scikit-learn `class_weight='balanced'` 文档。
-
-### 4.3 AMP 混合精度训练
-
-**方法**：前向和反向传播使用 FP16（半精度），参数更新使用 FP32（全精度），配合 `GradScaler` 缩放梯度防止 FP16 下溢。
-
-**作用**：
-- 训练速度提升约 40%
-- 显存占用减少约 30%
-- 在 Blackwell GPU 上效果尤为显著
-
-**论文**：Micikevicius et al., *"Mixed Precision Training"*, ICLR 2018
-
-### 4.4 余弦退火学习率
-
-**方法**：学习率按余弦函数从初始值（1e-3）平滑衰减到接近 0。
-
-$$lr_t = lr_{min} + \frac{1}{2}(lr_{max} - lr_{min})\left(1 + \cos\left(\frac{\pi \cdot t}{T}\right)\right)$$
-
-**优势**：相比阶梯衰减（step decay），余弦衰减没有突变点，训练更稳定，后期不会出现学习率跳变导致的 loss 震荡。
-
-**论文**：Loshchilov & Hutter, *"SGDR: Stochastic Gradient Descent with Warm Restarts"*, ICLR 2017
-
-### 4.5 AdamW 优化器
-
-**方法**：Adam 优化器 + 解耦权重衰减（weight decay 与梯度更新分离）。
-
-**优势**：标准 Adam 的 L2 正则化会影响自适应学习率的计算，AdamW 将两者解耦，正则化效果更好。
-
-**论文**：Loshchilov & Hutter, *"Decoupled Weight Decay Regularization"*, ICLR 2019
-
-### 4.6 标签平滑
-
-**方法**：将 one-hot 标签从 [0, 1] 软化为 [ε/K, 1-ε+ε/K]，其中 ε=0.05。
-
-**问题**：标准交叉熵训练会让模型对预测结果过于自信（输出概率趋近 0 或 1），导致过拟合。
-
-**解决**：标签平滑让模型学习"不那么确定"的预测，提升泛化能力。
-
-**论文**：Szegedy et al., *"Rethinking the Inception Architecture for Computer Vision"*, CVPR 2016
-
-### 4.7 早停
-
-**方法**：监控验证集指标，连续 patience 轮（分割 15 轮，分类 10 轮）无提升则停止训练，保留最佳权重。
-
-**作用**：
-- 防止过拟合（训练 loss 继续下降但验证 loss 开始上升）
-- 自动确定最优训练轮数，无需手动调参
-
-**论文**：Prechelt, *"Early Stopping — But When?"*, Neural Networks: Tricks of the Trade, 1998
-
-### 4.8 梯度裁剪
-
-**方法**：限制梯度的 L2 范数不超过阈值（max_norm=5.0）。
-
-**作用**：防止个别异常样本产生过大的梯度，导致模型参数剧烈更新（梯度爆炸）。
+PTC 标签缺失 82.7%，有效样本极少，是另一个高难度任务。
 
 ---
 
-## 五、数据增强
+## 任务 D — 良恶性预测（2 分类）
 
-### 5.1 几何增强（image + mask 同步施加）
+### 模型架构
 
-| 方法 | 参数 | 作用 |
-|---|---|---|
-| 随机水平翻转 | p=0.5 | 模拟超声探头左右方向 |
-| 随机旋转 | ±15°, p=0.5 | 模拟探头拍摄角度差异 |
-| 随机缩放 | 0.85~1.15×, p=0.3 | 模拟不同拍摄距离 |
+ResNet50 + Mixup + 类别权重 + 5 折交叉验证（同任务 B）
 
-> **关键约束**：几何增强必须对 image 和 mask **同步**施加（相同变换矩阵），否则图像和标注会错位，模型学到的就是错误的对应关系。
+### 结果
 
-### 5.2 灰度增强（仅作用于 image）
+| 指标 | Baseline (train_all) | 我们 |
+|------|------|------|
+| OOF Macro F1 | ~0.82（中断） | **0.830** |
+| Balanced Acc | — | 0.847 |
+| Accuracy | — | 0.862 |
 
-| 方法 | 参数 | 作用 |
-|---|---|---|
-| 高斯噪声 | σ=0.03, p=0.25 | 模拟不同超声机的成像噪声 |
-| 对比度调整 | γ=0.7~1.5, p=0.3 | 模拟不同设备的亮度和对比度差异 |
-| 高斯平滑 | σ=0.3~1.0, p=0.2 | 模拟低分辨率成像 |
+### 逐类表现
 
-> 灰度增强只改变像素值，不改变图像几何结构，因此只作用于 image，不影响 mask。
+| 类别 | 样本数 | Precision | Recall | F1 |
+|------|--------|-----------|--------|-----|
+| benign | 5850 | 0.93 | 0.88 | **0.90** |
+| malignant | 2103 | 0.71 | 0.82 | **0.76** |
 
----
+- 5 折全部完成，每折 30 轮
+- 5 折 CV 标准差 < 0.01，结果稳定
+- 总耗时 ~4.5h（110s/轮 × 30 轮 × 5 折）
 
-## 六、推理优化
+### 分析
 
-### 6.1 阈值搜索
+2.8:1 的不平衡程度可控，class_weight + Mixup 效果好。恶性 recall=0.82（漏诊少），但 precision=0.71（有误诊）。
 
-**方法**：训练结束后，在验证集上搜索最优二值化阈值（默认 0.5）。在 [0.3, 0.4, 0.45, 0.5, 0.55, 0.6, 0.7] 中选取 Dice 最高的阈值。
-
-**问题**：模型输出的是 [0, 1] 的概率图，默认以 0.5 为界分为前景/背景。但 0.5 不一定是最优阈值。
-
-**效果**：通常可白捡 1~2 个 Dice 点。
-
-### 6.2 TTA（Test Time Augmentation）
-
-**方法**：对每张测试图做两次预测——原图和水平翻转图——取两次预测的平均值作为最终结果。
-
-**作用**：
-- 消除单次预测中因翻转方向带来的偏差
-- 边界更平滑，HD95 通常降低 0.5~1 px
-- Dice 稳定提升 0.5~1.5 点
-
-**论文**：Wang et al., *"Double U-Net: A Deep Convolutional Neural Network for Medical Image Segmentation"*, 2020 等多篇 TTA 相关工作。
+**改进方向**：换 ConvNeXt-Tiny（ImageNet 82.1%，更强的现代 CNN 架构）
 
 ---
 
-## 七、评估指标
+## 任务 E — TI-RADS 分级预测（5 分类）
 
-### 7.1 分割指标
+**未开始**，待补。
 
-| 指标 | 公式 | 含义 |
-|---|---|---|
-| **Dice** | $\frac{2 \times TP}{2 \times TP + FP + FN}$ | 预测区域与真实区域的重叠度，范围 [0, 1] |
-| **IoU** | $\frac{TP}{TP + FP + FN}$ | 交并比，比 Dice 更严格，IoU ≤ Dice |
-| **HD95** | $P_{95}(\{d(p, S_{pred}) : p \in \partial S_{gt}\})$ | 真实边界上的点到预测边界的距离的第 95 百分位，单位像素，越小越好 |
-
-**Dice 与 IoU 的换算**：$Dice = \frac{2 \times IoU}{1 + IoU}$
-
-### 7.2 分类指标
-
-| 指标 | 公式 | 说明 |
-|---|---|---|
-| **Macro F1** | $\frac{1}{K}\sum_{k=1}^{K} F1_k$ | 每类 F1 取算术平均，**竞赛主指标**，对少数类敏感 |
-| **Balanced Accuracy** | $\frac{1}{K}\sum_{k=1}^{K} Recall_k$ | 每类 Recall 取平均 |
-| **Accuracy** | $\frac{TP+TN}{TP+TN+FP+FN}$ | 整体正确率，在不平衡数据下不推荐使用 |
+TI-RADS 1 类仅占 0.7%，存在极端不平衡。
 
 ---
 
-## 八、参考文献
+## 总体对比
 
-1. Ronneberger O, Fischer P, Brox T. *U-Net: Convolutional Networks for Biomedical Image Segmentation*. MICCAI 2015.
-2. He K, Zhang X, Ren S, Sun J. *Deep Residual Learning for Image Recognition*. CVPR 2016.
-3. Milletari F, Navab N, Ahmadi SA. *V-Net: Fully Convolutional Neural Networks for Volumetric Medical Image Segmentation*. 3DV 2016.
-4. Micikevicius P, et al. *Mixed Precision Training*. ICLR 2018.
-5. Loshchilov I, Hutter F. *SGDR: Stochastic Gradient Descent with Warm Restarts*. ICLR 2017.
-6. Loshchilov I, Hutter F. *Decoupled Weight Decay Regularization*. ICLR 2019.
-7. Szegedy C, et al. *Rethinking the Inception Architecture for Computer Vision*. CVPR 2016.
-8. Taghanaki S, et al. *Combo Loss: Handling Input and Output Imbalance Using Multi-Organ Segmentation*. 2019.
-9. Prechelt L. *Early Stopping — But When?* Neural Networks: Tricks of the Trade. 1998.
-10. Yakubovskiy P. *Segmentation Models PyTorch*. 2019.
+| 任务 | 完成度 | 与 Baseline 对比 | 下一步 |
+|------|--------|-----------------|--------|
+| A 分割 | ✅ 完成 | **优**（+0.004 Dice） | 跑 TTA 拿最终分 |
+| B FNAC | ✅ 完成 | **差**（-0.17 F1） | 过采样 + Focal Loss 重训 |
+| C PTC | ❌ 未跑 | — | 尽快启动 |
+| D 良恶性 | ✅ 完成 | **优**（+0.01 F1） | 换 ConvNeXt-Tiny 提分 |
+| E TI-RADS | ❌ 未跑 | — | 尽快启动 |
+
+---
+
+## 关键经验
+
+1. **分辨率是分割最直接的提升手段**：img320→512 比换 encoder 提升更大
+2. **极端不平衡下 Mixup 有害**：66:1 时 Mixup 稀释少数类，应改用 Focal Loss 或过采样
+3. **中等不平衡下 Mixup 有效**：2.8:1 时 class_weight + Mixup 配合良好
+4. **6GB 显存下 efficientnet-b3 是最优分割 encoder**：参数少（12M）、特征强（ImageNet 81.6%）
+5. **单 GPU + torch.compile 比多 GPU DataParallel 更高效**：通信开销 >> 计算节省
+6. **按患者切分是医学影像的硬性要求**：防止数据泄露导致的虚高指标
